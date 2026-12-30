@@ -1,0 +1,42 @@
+name: Build IPA
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 生成 Xcode 工程
+        run: brew install xcodegen && xcodegen generate
+
+      - name: 编译（未签名）
+        run: |
+          xcodebuild -project CartoonCamera.xcodeproj -scheme CartoonCamera \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: 打包为 ipa
+        run: |
+          mkdir -p Payload
+          cp -R "build/Build/Products/Release-iphoneos/CartoonCamera.app" Payload/
+          zip -qry CartoonCamera.ipa Payload
+
+      - name: 上传 ipa 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: CartoonCamera-ipa
+          path: CartoonCamera.ipa
+
+      - name: 提交 ipa 到仓库 ipa 分支（供国内通过 API 下载）
+        run: |
+          AUTH="x-access-token:${{ secrets.GITHUB_TOKEN }}"
+          (git clone --depth 1 --branch ipa "https://$AUTH@github.com/${{ github.repository }}.git" ipa-branch \
+            || git clone "https://$AUTH@github.com/${{ github.repository }}.git" ipa-branch)
+          cd ipa-branch
+          git checkout -B ipa
+          cp ../CartoonCamera.ipa .
+          git add -f CartoonCamera.ipa
+          git commit -m "build ipa $(date +%s)"
+          git push -f origin ipa
