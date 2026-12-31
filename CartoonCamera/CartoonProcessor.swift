@@ -50,7 +50,8 @@ final class CartoonProcessor {
         return tex.flatMap { CVMetalTextureGetTexture($0) }
     }
 
-    func render(_ input: CVPixelBuffer, mask: CVPixelBuffer?) -> CVPixelBuffer? {
+    func render(_ input: CVPixelBuffer, mask: CVPixelBuffer?,
+                headRect: SIMD4<Float>) -> CVPixelBuffer? {
         let w = CVPixelBufferGetWidth(input)
         let h = CVPixelBufferGetHeight(input)
 
@@ -76,6 +77,9 @@ final class CartoonProcessor {
         encoder.setTexture(maskTex, index: 1)
         encoder.setTexture(outTex, index: 2)
         encoder.setSamplerState(sampler, index: 0)
+        // 头部区域(xMin,yMin,xMax,yMax，归一化，原点左下)
+        var rect = headRect
+        encoder.setBytes(&rect, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
         encoder.dispatchThreads(
             MTLSize(width: w, height: h, depth: 1),
             threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
