@@ -33,6 +33,16 @@ struct ContentView: View {
             VStack {
                 Spacer()
 
+                // 调试状态条（定位黑屏用，修复后移除）
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    Text(camera.debugStatus)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundColor(.yellow)
+                        .padding(6)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .background(Color.black.opacity(0.5))
+                }
+
                 if !toast.isEmpty {
                     Text(toast)
                         .font(.footnote)
