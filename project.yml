@@ -23,6 +23,9 @@ targets:
         NSCameraUsageDescription: 需要使用相机进行卡通录像
         NSMicrophoneUsageDescription: 录像时需要录制声音
         NSPhotoLibraryAddUsageDescription: 保存录像到相册需要此权限
+        NSPhotoLibraryUsageDescription: 确认录像是否已保存到相册
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
