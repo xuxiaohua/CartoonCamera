@@ -63,12 +63,12 @@ kernel void avatarKernel(
         return;
     }
 
-    // 头像图集 4 列 x 2 行；椭圆归一化坐标 n∈[-1,1] 映射到图集单元
-    int idx = int(p.avatarIndex) % 8;
+    // 头像图集 4 列 x 6 行（24 个头像）；椭圆归一化坐标 n∈[-1,1] 映射到图集单元
+    int idx = int(p.avatarIndex) % 24;
     int col = idx % 4, row = idx / 4;
-    float2 cellOrigin = float2(float(col) * 0.25, float(row) * 0.5);
+    float2 cellOrigin = float2(float(col) * 0.25, float(row) / 6.0);
     float2 aUV = cellOrigin + float2((n.x + 1.0) * 0.5,
-                                     (n.y + 1.0) * 0.5) * float2(0.25, 0.5);
+                                     (n.y + 1.0) * 0.5) * float2(0.25, 1.0 / 6.0);
     float4 av = avatar.sample(s, aUV);
 
     // 头像纹理为预乘 alpha，标准 over 合成
