@@ -40,7 +40,7 @@ kernel void cartoonKernel(
     // 软阈值，避免人像边缘生硬
     float person = smoothstep(0.30, 0.70, m);
 
-    // ---- Sobel 边缘强度 ----
+    // ---- 3x3 邻域（同时用于平滑与 Sobel，不增加采样开销）----
     float3 tl = input.read(uint2(cl, cu)).rgb;
     float3 t  = input.read(uint2(x,  cu)).rgb;
     float3 tr = input.read(uint2(cr, cu)).rgb;
@@ -50,20 +50,24 @@ kernel void cartoonKernel(
     float3 b  = input.read(uint2(x,  cd)).rgb;
     float3 br = input.read(uint2(cr, cd)).rgb;
 
+    // ---- Sobel 边缘强度 ----
     float gx = (lum(tr) + 2.0 * lum(r) + lum(br))
              - (lum(tl) + 2.0 * lum(l) + lum(bl));
     float gy = (lum(bl) + 2.0 * lum(b) + lum(br))
              - (lum(tl) + 2.0 * lum(t) + lum(tr));
     float edge = length(float2(gx, gy));
 
-    // ---- 卡通效果：色阶量化 + 提饱和 ----
-    const float levels = 6.0;
-    float3 quant = floor(center * levels + 0.5) / levels;
+    // ---- 卡通效果：邻域平滑 → 色阶量化 → 提饱和 ----
+    float3 avg = (tl + t + tr + l + center + r + bl + b + br) / 9.0;
+    const float levels = 8.0;
+    float3 quant = floor(avg * levels + 0.5) / levels;
     float gray = dot(quant, float3(0.299, 0.587, 0.114));
-    quant = clamp(gray + (quant - gray) * 1.45, 0.0, 1.0);
+    quant = clamp(gray + (quant - gray) * 1.3, 0.0, 1.0);
+    // 阴影略提亮、高光略压暗，接近赛璐璐观感
+    quant = mix(quant, quant * 0.92 + 0.06, smoothstep(0.0, 0.4, 1.0 - gray));
 
-    // 边缘描黑线
-    float3 cartoon = (edge > 0.32) ? float3(0.06, 0.05, 0.10) : quant;
+    // 细描边（深蓝黑，阈值略高让线条更纤细）
+    float3 cartoon = (edge > 0.42) ? float3(0.10, 0.09, 0.16) : quant;
 
     // 只有蒙版内（人像）用卡通色，背景原样输出
     output.write(float4(mix(center, cartoon, person), 1.0), gid);
