@@ -2,7 +2,7 @@ import AVFoundation
 import Vision
 import SwiftUI
 
-/// 相机采集：视频帧 → 人像分割 → 卡通渲染；音频帧 → 录像器
+/// 相机采集：视频帧 → 人像分割 + 人脸检测 → 头像替换渲染；音频帧 → 录像器
 final class CameraManager: NSObject, ObservableObject {
 
     static let shared = CameraManager()
@@ -18,18 +18,6 @@ final class CameraManager: NSObject, ObservableObject {
     private var processor: CartoonProcessor?
     var latestProcessed: CVPixelBuffer?
     private var started = false
-
-    // 调试计数：采集帧数 / 渲染成功帧数
-    private(set) var framesIn = 0
-    private(set) var framesOut = 0
-
-    /// 调试状态文本（定位黑屏断点用，修复后移除）
-    var debugStatus: String {
-        lock.lock()
-        let fin = framesIn, fout = framesOut, hasLatest = (latestProcessed != nil)
-        lock.unlock()
-        return "采集:\(fin) 渲染:\(fout) 有帧:\(hasLatest ? 1 : 0) 处理器:\(processor != nil ? 1 : 0) 会话:\(session.isRunning ? 1 : 0)"
-    }
 
     func start() {
         guard !started else { return }
@@ -49,6 +37,11 @@ final class CameraManager: NSObject, ObservableObject {
                 if !audioOK { /* 无麦克风也能录，只是无声 */ }
             }
         }
+    }
+
+    /// 随机换头像
+    func randomizeAvatar() {
+        processor?.randomizeAvatar()
     }
 
     private func configureAndRun() {
@@ -99,8 +92,8 @@ final class CameraManager: NSObject, ObservableObject {
         }
     }
 
-    /// Vision 人像分割蒙版 + 人脸框（归一化，原点左下，已扩展包含头发/下巴）
-    private func segment(_ pixelBuffer: CVPixelBuffer) -> (CVPixelBuffer?, SIMD4<Float>) {
+    /// Vision 人像分割蒙版 + 人脸框（换成像素坐标的头部椭圆参数）
+    private func segment(_ pixelBuffer: CVPixelBuffer) -> (CVPixelBuffer?, AvatarParams) {
         let seg = VNGeneratePersonSegmentationRequest()
         // 枚举原始值: 0=fast, 1=medium, 2=accurate（避免 SDK 枚举名变更导致编译失败）
         if let level = VNGeneratePersonSegmentationRequest.QualityLevel(rawValue: 1) {
@@ -112,18 +105,34 @@ final class CameraManager: NSObject, ObservableObject {
         try? handler.perform([seg, faceReq])
 
         let mask = (seg.results as? [VNPixelBufferObservation])?.first?.pixelBuffer
+
+        // 没检测到脸：全部按实景处理
         guard let face = (faceReq.results as? [VNFaceObservation])?.first else {
-            // 没检测到脸：全部按实景处理
-            return (mask, SIMD4<Float>(0, 0, 0, 0))
+            return (mask, AvatarParams())
         }
+
+        let w = Float(CVPixelBufferGetWidth(pixelBuffer))
+        let h = Float(CVPixelBufferGetHeight(pixelBuffer))
         let b = face.boundingBox
-        let w = min(b.width * 1.8, 1.0)
-        let h = min(b.height * 1.5, 1.0)
-        let xMin = max(b.midX - w / 2, 0)
-        let xMax = min(b.midX + w / 2, 1)
-        let yMin = max(b.midY - h / 2 - b.height * 0.05, 0)
-        let yMax = min(b.midY + h / 2 + b.height * 0.35, 1)
-        return (mask, SIMD4<Float>(Float(xMin), Float(yMin), Float(xMax), Float(yMax)))
+
+        // 检测框扩展：横 1.8 / 竖 1.5，上移包住头发，略含下巴
+        let bw = min(b.width * 1.8, 1.0)
+        let bh = min(b.height * 1.5, 1.0)
+        let xMin = max(b.midX - bw / 2, 0)
+        let xMax = min(b.midX + bw / 2, 1)
+        let yMin = max(b.midY - bh / 2 - b.height * 0.05, 0)
+        let yMax = min(b.midY + bh / 2 + b.height * 0.35, 1)
+
+        // 归一化（y 向上）→ 像素（y 向下）
+        let cx = Float((xMin + xMax) / 2) * w
+        let cy = (1 - Float((yMin + yMax) / 2)) * h
+        var p = AvatarParams()
+        p.center = SIMD2<Float>(cx, cy)
+        p.axes = SIMD2<Float>(Float(xMax - xMin) / 2 * w,
+                              Float(yMax - yMin) / 2 * h * 0.95)
+        // Vision roll（视觉逆时针）。若真机上旋转方向相反，把符号取反即可
+        p.roll = -(face.roll?.floatValue ?? 0)
+        return (mask, p)
     }
 }
 
@@ -139,16 +148,11 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate,
         }
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-        lock.lock()
-        framesIn += 1
-        lock.unlock()
-
-        let (mask, headRect) = segment(pb)
-        guard let rendered = processor?.render(pb, mask: mask, headRect: headRect) else { return }
+        let (mask, params) = segment(pb)
+        guard let rendered = processor?.render(pb, mask: mask, params: params) else { return }
 
         lock.lock()
         latestProcessed = rendered
-        framesOut += 1
         lock.unlock()
 
         Recorder.shared.appendVideo(
