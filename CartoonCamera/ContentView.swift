@@ -33,17 +33,6 @@ struct ContentView: View {
             VStack {
                 Spacer()
 
-                // 调试状态条（定位黑屏用，修复后移除）
-                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    Text(camera.debugStatus + "\n" + PreviewView.debugString)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundColor(.yellow)
-                        .multilineTextAlignment(.center)
-                        .padding(6)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .background(Color.black.opacity(0.5))
-                }
-
                 if !toast.isEmpty {
                     Text(toast)
                         .font(.footnote)
@@ -51,34 +40,49 @@ struct ContentView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(Color.black.opacity(0.6), in: Capsule())
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 24)
                 }
 
-                // 录制按钮
-                Button {
-                    if recorder.isActive {
-                        recorder.stop()
-                    } else {
-                        recorder.start()
+                HStack(spacing: 44) {
+                    // 换头像按钮
+                    Button {
+                        camera.randomizeAvatar()
+                        showToast("已随机换头像")
+                    } label: {
+                        Image(systemName: "person.crop.circle.badge.questionmark")
+                            .font(.system(size: 26, weight: .medium))
+                            .foregroundColor(.white)
+                            .frame(width: 62, height: 62)
+                            .background(Color.black.opacity(0.45), in: Circle())
                     }
-                } label: {
-                    ZStack {
-                        Circle()
-                            .stroke(recorder.isActive ? Color.red : Color.white,
-                                    lineWidth: 5)
-                            .frame(width: 76, height: 76)
+                    .disabled(!camera.authorized)
+
+                    // 录制按钮
+                    Button {
                         if recorder.isActive {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.red)
-                                .frame(width: 30, height: 30)
+                            recorder.stop()
                         } else {
+                            recorder.start()
+                        }
+                    } label: {
+                        ZStack {
                             Circle()
-                                .fill(Color.red)
-                                .frame(width: 58, height: 58)
+                                .stroke(recorder.isActive ? Color.red : Color.white,
+                                        lineWidth: 5)
+                                .frame(width: 76, height: 76)
+                            if recorder.isActive {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color.red)
+                                    .frame(width: 30, height: 30)
+                            } else {
+                                Circle()
+                                    .fill(Color.red)
+                                    .frame(width: 58, height: 58)
+                            }
                         }
                     }
+                    .disabled(!camera.authorized)
                 }
-                .disabled(!camera.authorized)
                 .padding(.bottom, 48)
             }
         }
@@ -86,12 +90,18 @@ struct ContentView: View {
         .onChange(of: recorder.savedMessage) { newValue in
             guard let newValue, !newValue.isEmpty else { return }
             toast = newValue
-            // 几秒后自动隐藏提示
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 if toast == newValue { toast = "" }
             }
         }
         .statusBarHidden()
+    }
+
+    private func showToast(_ text: String) {
+        toast = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            if toast == text { toast = "" }
+        }
     }
 }
 
