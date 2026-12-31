@@ -63,9 +63,21 @@ final class PreviewView: MTKView {
 
 extension PreviewView: MTKViewDelegate {
 
+    // 调试计数：draw调用 / 源纹理成功 / 目标纹理成功 / 走了清屏分支
+    static var dbgDraw = 0
+    static var dbgSrcOK = 0
+    static var dbgDstOK = 0
+    static var dbgClear = 0
+    static var dbgLastStatus = -1
+
+    static var debugString: String {
+        "绘制:\(dbgDraw) 源纹理:\(dbgSrcOK) 目标:\(dbgDstOK) 清屏:\(dbgClear) 状态:\(dbgLastStatus)"
+    }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
+        PreviewView.dbgDraw += 1
         CameraManager.shared.lock.lock()
         let latest = CameraManager.shared.latestProcessed
         CameraManager.shared.lock.unlock()
@@ -73,10 +85,13 @@ extension PreviewView: MTKViewDelegate {
         guard let drawable = currentDrawable,
               let commandBuffer = previewQueue.makeCommandBuffer(),
               currentRenderPassDescriptor != nil else {
+            PreviewView.dbgLastStatus = 1
             return
         }
         guard let latest, let src = texture(from: latest) else {
             // 还没有第一帧时清屏（encoder 必须正确 endEncoding，否则 commit 会触发断言）
+            PreviewView.dbgClear += 1
+            PreviewView.dbgLastStatus = 2
             if let rpd = currentRenderPassDescriptor,
                let rEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: rpd) {
                 rEncoder.endEncoding()
@@ -85,10 +100,13 @@ extension PreviewView: MTKViewDelegate {
             commandBuffer.commit()
             return
         }
+        PreviewView.dbgSrcOK += 1
         guard let dst = currentRenderPassDescriptor?.colorAttachments[0].texture,
               let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            PreviewView.dbgLastStatus = 3
             return
         }
+        PreviewView.dbgDstOK += 1
 
         encoder.setComputePipelineState(copyPipeline)
         encoder.setTexture(src, index: 0)
