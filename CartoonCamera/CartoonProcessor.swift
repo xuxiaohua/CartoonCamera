@@ -21,10 +21,7 @@ final class CartoonProcessor {
     private let textureCache: CVMetalTextureCache
     private let pipeline: MTLComputePipelineState
     private let sampler: MTLSamplerState
-    private let avatarTexture: MTLTexture?
-
-    private let avatarLock = NSLock()
-    private(set) var avatarIndex: Int = 0
+    private let avatarTexture: MTLTexture
 
     init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -48,8 +45,6 @@ final class CartoonProcessor {
         d.minFilter = .linear
         d.magFilter = .linear
         self.sampler = device.makeSamplerState(descriptor: d)!
-
-        randomizeAvatar()
     }
 
     /// 从 bundle 加载头像图集（4 列 x 2 行，8 个头像）
@@ -77,15 +72,6 @@ final class CartoonProcessor {
         return tex
     }
 
-    /// 随机换一个头像（保证与当前不同）
-    func randomizeAvatar() {
-        avatarLock.lock()
-        var next = Int.random(in: 0..<24)
-        if next == avatarIndex { next = (next + 1) % 24 }
-        avatarIndex = next
-        avatarLock.unlock()
-    }
-
     private func texture(from pixelBuffer: CVPixelBuffer,
                          _ format: MTLPixelFormat = .bgra8Unorm) -> MTLTexture? {
         var tex: CVMetalTexture?
@@ -104,7 +90,7 @@ final class CartoonProcessor {
     }
 
     func render(_ input: CVPixelBuffer, mask: CVPixelBuffer?,
-                params: AvatarParams) -> CVPixelBuffer? {
+                heads: [AvatarParams]) -> CVPixelBuffer? {
         let w = CVPixelBufferGetWidth(input)
         let h = CVPixelBufferGetHeight(input)
 
@@ -125,10 +111,18 @@ final class CartoonProcessor {
         // Vision 人像蒙版是单通道(OneComponent8)格式，必须用 r8Unorm 创建纹理
         let maskTex = mask.flatMap { texture(from: $0, .r8Unorm) }
 
-        avatarLock.lock()
-        var p = params
-        p.avatarIndex = Float(avatarIndex)
-        avatarLock.unlock()
+        // 多人：最多 8 个头部，各自带 avatarIndex
+        let maxHeads = 8
+        var list = Array(heads.prefix(maxHeads))
+        var count = Int32(list.count)
+        if list.isEmpty { list = [AvatarParams()] }
+        let bytes = list.withUnsafeBufferPointer { Data(buffer: $0) }
+        bytes.withUnsafeBytes {
+            encoder.setBytes($0.baseAddress!,
+                             length: MemoryLayout<AvatarParams>.stride * list.count,
+                             index: 0)
+        }
+        encoder.setBytes(&count, length: MemoryLayout<Int32>.stride, index: 1)
 
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(inTex, index: 0)
@@ -136,7 +130,6 @@ final class CartoonProcessor {
         encoder.setTexture(avatarTexture, index: 2)
         encoder.setTexture(outTex, index: 3)
         encoder.setSamplerState(sampler, index: 0)
-        encoder.setBytes(&p, length: MemoryLayout<AvatarParams>.stride, index: 0)
         encoder.dispatchThreads(
             MTLSize(width: w, height: h, depth: 1),
             threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
