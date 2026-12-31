@@ -16,6 +16,8 @@ final class Recorder: ObservableObject {
     private var sessionStart: CMTime?
     private var url: URL?
     private let lock = NSLock()
+    // 调试：本次录制成功写入的视频帧数
+    private(set) var videoFrames = 0
 
     func start() {
         lock.lock()
@@ -25,6 +27,7 @@ final class Recorder: ObservableObject {
         videoInput = nil
         audioInput = nil
         sessionStart = nil
+        videoFrames = 0
         lock.unlock()
 
         DispatchQueue.main.async {
@@ -78,6 +81,7 @@ final class Recorder: ObservableObject {
         if videoInput.isReadyForMoreMediaData,
            let sb = makeSampleBuffer(from: pixelBuffer, time: time) {
             videoInput.append(sb)
+            videoFrames += 1
         }
         lock.unlock()
     }
@@ -132,7 +136,12 @@ final class Recorder: ObservableObject {
                 PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
             } completionHandler: { ok, _ in
                 DispatchQueue.main.async {
-                    self.savedMessage = ok ? "已保存到相册 ✓" : "保存到相册失败"
+                    if ok {
+                        let sizeMB = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Double).map { String(format: "%.2fMB", $0 / 1048576) } ?? "未知大小"
+                        self.savedMessage = "已保存到相册 ✓ 视频\(self.videoFrames)帧 \(sizeMB)"
+                    } else {
+                        self.savedMessage = "保存到相册失败"
+                    }
                 }
             }
         }
