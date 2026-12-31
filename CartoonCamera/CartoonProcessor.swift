@@ -33,14 +33,15 @@ final class CartoonProcessor {
         self.sampler = device.makeSamplerState(descriptor: d)!
     }
 
-    private func texture(from pixelBuffer: CVPixelBuffer) -> MTLTexture? {
+    private func texture(from pixelBuffer: CVPixelBuffer,
+                         _ format: MTLPixelFormat = .bgra8Unorm) -> MTLTexture? {
         var tex: CVMetalTexture?
         let status = CVMetalTextureCacheCreateTextureFromImage(
             kCFAllocatorDefault,
             textureCache,
             pixelBuffer,
             nil,
-            .bgra8Unorm,
+            format,
             CVPixelBufferGetWidth(pixelBuffer),
             CVPixelBufferGetHeight(pixelBuffer),
             0,
@@ -67,7 +68,8 @@ final class CartoonProcessor {
               let commandBuffer = queue.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else { return nil }
 
-        let maskTex = mask.flatMap { texture(from: $0) }
+        // Vision 人像蒙版是单通道(OneComponent8)格式，必须用 r8Unorm 创建纹理
+        let maskTex = mask.flatMap { texture(from: $0, .r8Unorm) }
 
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(inTex, index: 0)
