@@ -44,8 +44,14 @@ kernel void cartoonKernel(
                  * (1.0 - smoothstep(headRect.z - 0.02, headRect.z + 0.02, px))
                  * smoothstep(headRect.y - 0.02, headRect.y + 0.02, py)
                  * (1.0 - smoothstep(headRect.w - 0.02, headRect.w + 0.02, py));
-    // 软阈值，避免人像边缘生硬
-    float person = smoothstep(0.30, 0.70, m) * inHead;
+    // 检测到脸：整个头部区域都卡通化（阈值放低，头发侧脸也不漏）
+    // 没检测到脸：回退为全身人像卡通
+    float person;
+    if (headRect.z > headRect.x + 0.01) {
+        person = smoothstep(0.10, 0.35, m) * inHead;
+    } else {
+        person = smoothstep(0.30, 0.70, m);
+    }
 
     // ---- 3x3 邻域（同时用于平滑与 Sobel，不增加采样开销）----
     float3 tl = input.read(uint2(cl, cu)).rgb;
