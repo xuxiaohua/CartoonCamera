@@ -30,7 +30,27 @@ struct ContentView: View {
                 }
             }
 
-            VStack {
+                // 前/后摄像头切换（右上角）
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button {
+                            camera.switchCamera()
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath.camera")
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundColor(.white)
+                                .frame(width: 48, height: 48)
+                                .background(Color.black.opacity(0.45), in: Circle())
+                        }
+                        .disabled(!camera.authorized)
+                        .padding(.top, 8)
+                        .padding(.trailing, 16)
+                    }
+                    Spacer()
+                }
+
+                VStack {
                 Spacer()
 
                 if !toast.isEmpty {
