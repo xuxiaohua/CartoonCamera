@@ -35,9 +35,10 @@ struct ContentView: View {
 
                 // 调试状态条（定位黑屏用，修复后移除）
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    Text(camera.debugStatus)
+                    Text(camera.debugStatus + "\n" + PreviewView.debugString)
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundColor(.yellow)
+                        .multilineTextAlignment(.center)
                         .padding(6)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .background(Color.black.opacity(0.5))
