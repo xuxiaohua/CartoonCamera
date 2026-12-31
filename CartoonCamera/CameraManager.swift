@@ -54,22 +54,31 @@ final class CameraManager: NSObject, ObservableObject {
         }) as? AVCaptureDeviceInput else { return }
 
         guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: newPos),
-              let newInput = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(newInput) else { return }
+              let newInput = try? AVCaptureDeviceInput(device: device) else { return }
 
         session.beginConfiguration()
+        // 必须先移除旧视频输入，再检查/添加新输入（会话同一时间只挂一个视频输入）
         session.removeInput(oldInput)
-        session.addInput(newInput)
-        usingFront = (newPos == .front)
+        if session.canAddInput(newInput) {
+            session.addInput(newInput)
+            usingFront = (newPos == .front)
+        } else {
+            // 失败回滚，保证不黑屏
+            session.addInput(oldInput)
+        }
         session.commitConfiguration()
-        applyMirroring()
+        configureConnection()
     }
 
-    /// 前摄像头镜像（自拍习惯）；后摄像头不镜像
-    private func applyMirroring() {
-        guard let connection = videoOutput?.connection(with: .video),
-              connection.isVideoMirroringSupported else { return }
-        connection.isVideoMirrored = usingFront
+    /// 新连接的方向与镜像设置（切换摄像头后连接对象会重建，必须重新配置）
+    private func configureConnection() {
+        guard let connection = videoOutput?.connection(with: .video) else { return }
+        if connection.isVideoOrientationSupported {
+            connection.videoOrientation = .portrait
+        }
+        if connection.isVideoMirroringSupported {
+            connection.isVideoMirrored = usingFront
+        }
     }
 
     private func configureAndRun() {
@@ -99,7 +108,7 @@ final class CameraManager: NSObject, ObservableObject {
            connection.isVideoOrientationSupported {
             connection.videoOrientation = .portrait
         }
-        applyMirroring()
+        configureConnection()
 
         if let audioDevice = AVCaptureDevice.default(for: .audio),
            let audioInput = try? AVCaptureDeviceInput(device: audioDevice),
