@@ -68,7 +68,7 @@ kernel void avatarKernel(
     int col = idx % 4, row = idx / 4;
     float2 cellOrigin = float2(float(col) * 0.25, float(row) * 0.5);
     float2 aUV = cellOrigin + float2((n.x + 1.0) * 0.5,
-                                     (1.0 - n.y) * 0.5) * float2(0.25, 0.5);
+                                     (n.y + 1.0) * 0.5) * float2(0.25, 0.5);
     float4 av = avatar.sample(s, aUV);
 
     // 头像纹理为预乘 alpha，标准 over 合成
