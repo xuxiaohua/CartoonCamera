@@ -21,8 +21,11 @@ final class Recorder: ObservableObject {
 
     func start() {
         lock.lock()
-        url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cartoon_\(Int(Date().timeIntervalSince1970))_\(Int.random(in: 0...9999)).mov")
+        url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Videos", isDirectory: true)
+            .appendingPathComponent("卡通录像_\(Int(Date().timeIntervalSince1970)).mov")
+        try? FileManager.default.createDirectory(
+            at: url!.deletingLastPathComponent(), withIntermediateDirectories: true)
         writer = nil
         videoInput = nil
         audioInput = nil
@@ -138,13 +141,9 @@ final class Recorder: ObservableObject {
                 DispatchQueue.main.async {
                     if ok {
                         let sizeMB = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Double).map { String(format: "%.2fMB", $0 / 1048576) } ?? "未知大小"
-                        // 立刻回查相册：确认资产真的入库了
-                        let opts = PHFetchOptions()
-                        opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.video.rawValue)
-                        let count = PHAsset.fetchAssets(with: opts).count
-                        self.savedMessage = "已保存✓ 视频\(self.videoFrames)帧 \(sizeMB) 相册视频共\(count)条"
+                        self.savedMessage = "已保存相册✓ \(sizeMB) 备份在文件App"
                     } else {
-                        self.savedMessage = "保存到相册失败"
+                        self.savedMessage = "保存到相册失败，视频备份在文件App-Videos"
                     }
                 }
             }
