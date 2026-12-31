@@ -13,6 +13,7 @@ kernel void cartoonKernel(
     texture2d<float, access::sample> mask    [[texture(1)]],
     texture2d<float, access::write>  output  [[texture(2)]],
     sampler                          maskSampler [[sampler(0)]],
+    constant float4 &headRect [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
     uint2 outSize = uint2(output.get_width(), output.get_height());
@@ -32,13 +33,19 @@ kernel void cartoonKernel(
     float3 center = input.read(uint2(x, y)).rgb;
 
     // ---- 人像蒙版（小分辨率，双线性放大到当前像素）----
+    float2 uv = (float2(gid) + 0.5) / float2(outSize);
     float m = 0.0;
     if (mask.get_width() > 0) {
-        float2 uv = (float2(gid) + 0.5) / float2(outSize);
         m = mask.sample(maskSampler, uv).r;
     }
+    // 仅头部区域卡通化：人脸框(xMin,yMin,xMax,yMax，归一化，原点左下)
+    float px = uv.x, py = 1.0 - uv.y;
+    float inHead = smoothstep(headRect.x - 0.02, headRect.x + 0.02, px)
+                 * (1.0 - smoothstep(headRect.z - 0.02, headRect.z + 0.02, px))
+                 * smoothstep(headRect.y - 0.02, headRect.y + 0.02, py)
+                 * (1.0 - smoothstep(headRect.w - 0.02, headRect.w + 0.02, py));
     // 软阈值，避免人像边缘生硬
-    float person = smoothstep(0.30, 0.70, m);
+    float person = smoothstep(0.30, 0.70, m) * inHead;
 
     // ---- 3x3 邻域（同时用于平滑与 Sobel，不增加采样开销）----
     float3 tl = input.read(uint2(cl, cu)).rgb;
