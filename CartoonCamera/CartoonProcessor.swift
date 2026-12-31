@@ -70,7 +70,9 @@ final class CartoonProcessor {
         guard let tex = device.makeTexture(descriptor: desc) else { return nil }
         data.withUnsafeBytes {
             tex.replace(region: MTLRegionMake2D(0, 0, w, h),
-                        mipmapLevel: 0, with: $0.baseAddress!)
+                        mipmapLevel: 0,
+                        withBytes: $0.baseAddress!,
+                        bytesPerRow: w * 4)
         }
         return tex
     }
