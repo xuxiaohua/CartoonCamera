@@ -90,7 +90,10 @@ final class CameraManager: NSObject, ObservableObject {
     /// Vision 实时人像分割蒙版
     private func segment(_ pixelBuffer: CVPixelBuffer) -> CVPixelBuffer? {
         let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = .medium
+        // 枚举原始值: 0=fast, 1=medium, 2=accurate（避免 SDK 枚举名变更导致编译失败）
+        if let level = VNGeneratePersonSegmentationRequest.QualityLevel(rawValue: 1) {
+            request.qualityLevel = level
+        }
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
         try? handler.perform([request])
