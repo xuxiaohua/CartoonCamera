@@ -39,7 +39,8 @@ final class CartoonProcessor {
               let fn = lib.makeFunction(name: "avatarKernel"),
               let ps = try? device.makeComputePipelineState(function: fn) else { return nil }
         self.pipeline = ps
-        self.avatarTexture = Self.loadAvatarTexture(device: device)
+        guard let avatarTex = Self.loadAvatarTexture(device: device) else { return nil }
+        self.avatarTexture = avatarTex
 
         let d = MTLSamplerDescriptor()
         d.minFilter = .linear
