@@ -33,7 +33,7 @@ final class PreviewView: MTKView {
         super.init(frame: frameRect, device: d)
 
         self.isPaused = false
-        self.enableSetNeedsDisplay = true
+        self.enableSetNeedsDisplay = false
         self.framebufferOnly = false   // 需要往 drawable 写像素
         self.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         self.delegate = self
