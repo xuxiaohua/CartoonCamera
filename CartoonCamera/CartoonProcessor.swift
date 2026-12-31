@@ -80,8 +80,8 @@ final class CartoonProcessor {
     /// 随机换一个头像（保证与当前不同）
     func randomizeAvatar() {
         avatarLock.lock()
-        var next = Int.random(in: 0..<8)
-        if next == avatarIndex { next = (next + 1) % 8 }
+        var next = Int.random(in: 0..<24)
+        if next == avatarIndex { next = (next + 1) % 24 }
         avatarIndex = next
         avatarLock.unlock()
     }
