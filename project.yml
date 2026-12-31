@@ -12,14 +12,14 @@ targets:
     settings:
       base:
         MARKETING_VERSION: "1.1"
-        CURRENT_PROJECT_VERSION: 3
+        CURRENT_PROJECT_VERSION: 4
         TARGETED_DEVICE_FAMILY: "1"
     info:
       path: CartoonCamera/Info.plist
       properties:
         CFBundleDisplayName: 卡通摄像机
         CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "3"
+        CFBundleVersion: "4"
         NSCameraUsageDescription: 需要使用相机进行卡通录像
         NSMicrophoneUsageDescription: 录像时需要录制声音
         NSPhotoLibraryAddUsageDescription: 保存录像到相册需要此权限
