@@ -138,7 +138,11 @@ final class Recorder: ObservableObject {
                 DispatchQueue.main.async {
                     if ok {
                         let sizeMB = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Double).map { String(format: "%.2fMB", $0 / 1048576) } ?? "未知大小"
-                        self.savedMessage = "已保存到相册 ✓ 视频\(self.videoFrames)帧 \(sizeMB)"
+                        // 立刻回查相册：确认资产真的入库了
+                        let opts = PHFetchOptions()
+                        opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.video.rawValue)
+                        let count = PHAsset.fetchAssets(with: opts).count
+                        self.savedMessage = "已保存✓ 视频\(self.videoFrames)帧 \(sizeMB) 相册视频共\(count)条"
                     } else {
                         self.savedMessage = "保存到相册失败"
                     }
