@@ -1,7 +1,19 @@
 import Metal
+import MetalKit
+import UIKit
 import CoreVideo
 
-/// 把相机帧 + 人像蒙版渲染成"人像卡通、背景原样"的处理帧
+/// 头部替换渲染参数（与 Shaders.metal 中 AvatarParams 严格对齐，40 字节）
+struct AvatarParams {
+    var center = SIMD2<Float>(0, 0)      // 头部椭圆中心（像素，y 向下）
+    var axes = SIMD2<Float>(0, 0)        // 头部椭圆半轴（像素）
+    var roll: Float = 0                  // 头部旋转角（弧度）
+    var avatarIndex: Float = 0           // 头像序号 0~7
+    var pad0 = SIMD2<Float>(0, 0)
+    var pad1 = SIMD2<Float>(0, 0)
+}
+
+/// 把相机帧渲染成"头像贴图替换 + 背景实景"的处理帧
 final class CartoonProcessor {
 
     private let device: MTLDevice
@@ -9,6 +21,10 @@ final class CartoonProcessor {
     private let textureCache: CVMetalTextureCache
     private let pipeline: MTLComputePipelineState
     private let sampler: MTLSamplerState
+    private let avatarTexture: MTLTexture?
+
+    private let avatarLock = NSLock()
+    private(set) var avatarIndex: Int = 0
 
     init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -23,14 +39,49 @@ final class CartoonProcessor {
         self.textureCache = cache
 
         guard let lib = device.makeDefaultLibrary(),
-              let fn = lib.makeFunction(name: "cartoonKernel"),
+              let fn = lib.makeFunction(name: "avatarKernel"),
               let ps = try? device.makeComputePipelineState(function: fn) else { return nil }
         self.pipeline = ps
+        self.avatarTexture = Self.loadAvatarTexture(device: device)
 
         let d = MTLSamplerDescriptor()
         d.minFilter = .linear
         d.magFilter = .linear
         self.sampler = device.makeSamplerState(descriptor: d)!
+
+        randomizeAvatar()
+    }
+
+    /// 从 bundle 加载头像图集（4 列 x 2 行，8 个头像）
+    private static func loadAvatarTexture(device: MTLDevice) -> MTLTexture? {
+        guard let img = UIImage(named: "AvatarAtlas") ?? UIImage(named: "AvatarAtlas.png"),
+              let cg = img.cgImage else { return nil }
+        let w = cg.width, h = cg.height
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = CGContext(data: &data,
+                            width: w, height: h,
+                            bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        ctx?.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
+        desc.usage = [.shaderRead]
+        guard let tex = device.makeTexture(descriptor: desc) else { return nil }
+        data.withUnsafeBytes {
+            tex.replace(region: MTLRegionMake2D(0, 0, w, h),
+                        mipmapLevel: 0, with: $0.baseAddress!)
+        }
+        return tex
+    }
+
+    /// 随机换一个头像（保证与当前不同）
+    func randomizeAvatar() {
+        avatarLock.lock()
+        var next = Int.random(in: 0..<8)
+        if next == avatarIndex { next = (next + 1) % 8 }
+        avatarIndex = next
+        avatarLock.unlock()
     }
 
     private func texture(from pixelBuffer: CVPixelBuffer,
@@ -51,7 +102,7 @@ final class CartoonProcessor {
     }
 
     func render(_ input: CVPixelBuffer, mask: CVPixelBuffer?,
-                headRect: SIMD4<Float>) -> CVPixelBuffer? {
+                params: AvatarParams) -> CVPixelBuffer? {
         let w = CVPixelBufferGetWidth(input)
         let h = CVPixelBufferGetHeight(input)
 
@@ -72,14 +123,18 @@ final class CartoonProcessor {
         // Vision 人像蒙版是单通道(OneComponent8)格式，必须用 r8Unorm 创建纹理
         let maskTex = mask.flatMap { texture(from: $0, .r8Unorm) }
 
+        avatarLock.lock()
+        var p = params
+        p.avatarIndex = Float(avatarIndex)
+        avatarLock.unlock()
+
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(inTex, index: 0)
         encoder.setTexture(maskTex, index: 1)
-        encoder.setTexture(outTex, index: 2)
+        encoder.setTexture(avatarTexture, index: 2)
+        encoder.setTexture(outTex, index: 3)
         encoder.setSamplerState(sampler, index: 0)
-        // 头部区域(xMin,yMin,xMax,yMax，归一化，原点左下)
-        var rect = headRect
-        encoder.setBytes(&rect, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+        encoder.setBytes(&p, length: MemoryLayout<AvatarParams>.stride, index: 0)
         encoder.dispatchThreads(
             MTLSize(width: w, height: h, depth: 1),
             threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
