@@ -19,6 +19,18 @@ final class CameraManager: NSObject, ObservableObject {
     var latestProcessed: CVPixelBuffer?
     private var started = false
 
+    // 调试计数：采集帧数 / 渲染成功帧数
+    private(set) var framesIn = 0
+    private(set) var framesOut = 0
+
+    /// 调试状态文本（定位黑屏断点用，修复后移除）
+    var debugStatus: String {
+        lock.lock()
+        let fin = framesIn, fout = framesOut, hasLatest = (latestProcessed != nil)
+        lock.unlock()
+        return "采集:\(fin) 渲染:\(fout) 有帧:\(hasLatest ? 1 : 0) 处理器:\(processor != nil ? 1 : 0) 会话:\(session.isRunning ? 1 : 0)"
+    }
+
     func start() {
         guard !started else { return }
         started = true
@@ -113,11 +125,16 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate,
         }
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
+        lock.lock()
+        framesIn += 1
+        lock.unlock()
+
         let mask = segment(pb)
         guard let rendered = processor?.render(pb, mask: mask) else { return }
 
         lock.lock()
         latestProcessed = rendered
+        framesOut += 1
         lock.unlock()
 
         Recorder.shared.appendVideo(
