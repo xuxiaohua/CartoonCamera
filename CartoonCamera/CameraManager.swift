@@ -9,6 +9,7 @@ final class CameraManager: NSObject, ObservableObject {
 
     @Published var authorized = false
     @Published var denied = false
+    @Published var usingFront = false
 
     let session = AVCaptureSession()
 
@@ -18,6 +19,7 @@ final class CameraManager: NSObject, ObservableObject {
     private var processor: CartoonProcessor?
     var latestProcessed: CVPixelBuffer?
     private var started = false
+    private var videoOutput: AVCaptureVideoDataOutput?
 
     func start() {
         guard !started else { return }
@@ -44,6 +46,32 @@ final class CameraManager: NSObject, ObservableObject {
         processor?.randomizeAvatar()
     }
 
+    /// 前/后摄像头切换
+    func switchCamera() {
+        let newPos: AVCaptureDevice.Position = usingFront ? .back : .front
+        guard let oldInput = session.inputs.first(where: {
+            ($0 as? AVCaptureDeviceInput)?.device.hasMediaType(.video) == true
+        }) as? AVCaptureDeviceInput else { return }
+
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: newPos),
+              let newInput = try? AVCaptureDeviceInput(device: device),
+              session.canAddInput(newInput) else { return }
+
+        session.beginConfiguration()
+        session.removeInput(oldInput)
+        session.addInput(newInput)
+        usingFront = (newPos == .front)
+        session.commitConfiguration()
+        applyMirroring()
+    }
+
+    /// 前摄像头镜像（自拍习惯）；后摄像头不镜像
+    private func applyMirroring() {
+        guard let connection = videoOutput?.connection(with: .video),
+              connection.isVideoMirroringSupported else { return }
+        connection.isVideoMirrored = usingFront
+    }
+
     private func configureAndRun() {
         processor = CartoonProcessor()
         session.sessionPreset = .hd1280x720
@@ -66,10 +94,12 @@ final class CameraManager: NSObject, ObservableObject {
         if session.canAddOutput(videoOutput) {
             session.addOutput(videoOutput)
         }
+        self.videoOutput = videoOutput
         if let connection = videoOutput.connection(with: .video),
            connection.isVideoOrientationSupported {
             connection.videoOrientation = .portrait
         }
+        applyMirroring()
 
         if let audioDevice = AVCaptureDevice.default(for: .audio),
            let audioInput = try? AVCaptureDeviceInput(device: audioDevice),
