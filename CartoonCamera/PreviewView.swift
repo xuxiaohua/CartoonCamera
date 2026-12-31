@@ -72,17 +72,21 @@ extension PreviewView: MTKViewDelegate {
 
         guard let drawable = currentDrawable,
               let commandBuffer = previewQueue.makeCommandBuffer(),
-              let encoder = commandBuffer.makeComputeCommandEncoder(),
-              let dst = currentRenderPassDescriptor?.colorAttachments[0].texture else {
+              currentRenderPassDescriptor != nil else {
             return
         }
         guard let latest, let src = texture(from: latest) else {
-            // 还没有第一帧时清屏
-            let r = MTLRegion(origin: MTLOrigin(), size: MTLSize(width: dst.width, height: dst.height, depth: 1))
-            var zero: [Float] = [0, 0, 0, 1]
-            dst.replace(region: r, mipmapLevel: 0, withBytes: &zero, bytesPerRow: MemoryLayout<Float>.stride * 4)
+            // 还没有第一帧时清屏（encoder 必须正确 endEncoding，否则 commit 会触发断言）
+            if let rpd = currentRenderPassDescriptor,
+               let rEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: rpd) {
+                rEncoder.endEncoding()
+            }
             commandBuffer.present(drawable)
             commandBuffer.commit()
+            return
+        }
+        guard let dst = currentRenderPassDescriptor?.colorAttachments[0].texture,
+              let encoder = commandBuffer.makeComputeCommandEncoder() else {
             return
         }
 
